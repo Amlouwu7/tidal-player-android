@@ -47,11 +47,13 @@ echo "[4/4] Creando lanzador 'tidal' en Termux..."
 cat << 'LCH' > "$PREFIX/bin/tidal"
 #!/data/data/com.termux/files/usr/bin/sh
 R="/data/local/alpine-tidal"
+DAC=""; for u in /proc/asound/card*/usbid; do [ -e "$u" ] && c="${u%/usbid}" && DAC="${c##*card}" && break; done; [ -z "$DAC" ] && DAC=1
 su -mm -c "
 stop audioserver 2>/dev/null || true
 mount --bind /dev '$R/dev' 2>/dev/null || true
 mount --bind /proc '$R/proc' 2>/dev/null || true
 mount --bind /sys '$R/sys' 2>/dev/null || true
+printf 'pcm.!default {\n    type hw\n    card %s\n    device 0\n}\nctl.!default {\n    type hw\n    card %s\n}\n' '$DAC' '$DAC' > '$R/etc/asound.conf'
 chroot '$R' /usr/bin/env HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/local/bin/tidal-player
 start audioserver 2>/dev/null || true
 "
