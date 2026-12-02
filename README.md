@@ -131,3 +131,11 @@ By default, Android routes all audio through `audioserver`, resampling and mixin
 | `q` | Quit player |
 
 ## Screenshots / Capturas
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Amlouwu7/tidal-player-android/main/assets/tidal_1.png" width="31%" alt="tidal_1.png" /> <img src="https://raw.githubusercontent.com/Amlouwu7/tidal-player-android/main/assets/tidal_2.png" width="31%" alt="tidal_2.png" /> <img src="https://raw.githubusercontent.com/Amlouwu7/tidal-player-android/main/assets/tidal_3.png" width="31%" alt="tidal_3.png" />
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Amlouwu7/tidal-player-android/main/assets/tidal_4.png" width="31%" alt="tidal_4.png" /> <img src="https://raw.githubusercontent.com/Amlouwu7/tidal-player-android/main/assets/tidal_5.png" width="31%" alt="tidal_5.png" />
+</p>
