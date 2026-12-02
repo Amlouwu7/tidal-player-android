@@ -1,6 +1,0 @@
-__pycache__/
-.env
-*token*
-*session*
-*secret*
-*.log

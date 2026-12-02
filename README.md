@@ -37,3 +37,8 @@ git clone https://github.com/Amlouwu7/tidal-player-android.git && cd tidal-playe
 Ejecuta `tidal` en Termux para iniciar el reproductor oficial en modo Bit-Perfect (`audioserver` se pausa al entrar y se restaura al salir).
 
 ## Screenshots / Capturas
+
+| | | |
+|:---:|:---:|:---:|
+| ![tidal 1](assets/tidal_1.png) | ![tidal 2](assets/tidal_2.png) | ![tidal 3](assets/tidal_3.png) |
+| ![tidal 4](assets/tidal_4.png) | ![tidal 5](assets/tidal_5.png) |  |
