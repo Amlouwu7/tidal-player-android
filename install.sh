@@ -4,7 +4,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 R="/data/local/alpine-tidal"
 
 echo "[1/4] Instalando dependencias en Termux..."
-pkg update -y && pkg install -y wget tar
+for c in wget tar; do command -v $c >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive pkg install -y -o Dpkg::Options::="--force-confold" $c; done
 
 echo "[2/4] Configurando contenedor Alpine Linux y ALSA Bit-Perfect..."
 su -mm -c "
