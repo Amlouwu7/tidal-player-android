@@ -1,31 +1,39 @@
-# tidal-player-android — Instalador Bit-Perfect para Android
+# tidal-player-android — Bit-Perfect Android Installer
 
-> **AVISO IMPORTANTE / DISCLAIMER:**
-> Este repositorio **NO es el proyecto oficial de `tidal-player` ni un reproductor creado por mí**. Es únicamente un **instalador rápido y puente de configuración para Android** diseñado para evitar el montaje manual desde cero. Todo el código y mérito del reproductor pertenecen a sus creadores oficiales.
+[English](#english) | [Español](#español)
 
-## Créditos Oficiales
+> **DISCLAIMER / AVISO IMPORTANTE:**
+> This repository is **NOT the official `tidal-player` project nor a player created by me**. It is an **unofficial quick installer and ALSA Bit-Perfect bridge for rooted Android** built to save manual setup. All credit for the player belongs to its official creators.
+>
+> Este repositorio **NO es el proyecto oficial de `tidal-player` ni un reproductor creado por mí**. Es únicamente un **instalador rápido y puente Bit-Perfect para Android con root**. Todo el mérito del reproductor pertenece a sus creadores oficiales.
 
-- **Proyecto original (`tidal-player`):** Creado y mantenido por **PEKKA1117** en [https://github.com/PEKKA1117/spotify-player-but-for-tidal](https://github.com/PEKKA1117/spotify-player-but-for-tidal) (basado en `spotify-player` de `aome510`).
-- **Instalador y puente Bit-Perfect para Android:** Empaquetado por [Amlouwu7](https://github.com/Amlouwu7) para automatizar el entorno Alpine, detener temporalmente `audioserver` y enrutar el audio directo al DAC USB por ALSA.
+## Official Credits / Créditos Oficiales
 
-## Qué configura este instalador
+- **Original Project (`tidal-player`):** Created and maintained by **PEKKA1117** at [https://github.com/PEKKA1117/spotify-player-but-for-tidal](https://github.com/PEKKA1117/spotify-player-but-for-tidal) (based on `spotify-player` by `aome510`).
+- **Android Installer & ALSA Bridge:** Packaged by [Amlouwu7](https://github.com/Amlouwu7) to automate the Alpine chroot, pause `audioserver`, and route audio directly to a USB DAC via ALSA (`hw:1,0`).
 
-1. **Contenedor Alpine Linux ligero** en `/data/local/alpine-tidal`.
-2. **Descarga oficial:** Obtiene `tidal-player` directamente desde los lanzamientos oficiales de `PEKKA1117/spotify-player-but-for-tidal`.
-3. **Salida Bit-Perfect (`hw:1,0`):** Configura ALSA directo al DAC USB sin remuestreo y pausa `audioserver` mientras usas el reproductor, restaurándolo al salir.
+---
 
-## Requisitos
+## English — Quick Setup
 
-- **Android con Root** (KernelSU o Magisk) y un **DAC USB** detectado en ALSA (`hw:1,0`).
-- **Termux** instalado.
-
-## Instalación y Uso
+Requires **Rooted Android** (KernelSU/Magisk), **Termux**, and a **USB DAC** on ALSA (`hw:1,0`).
 
 ~~~sh
-git clone https://github.com/Amlouwu7/tidal-player-android.git
-cd tidal-player-android
-chmod +x install.sh
-./install.sh
+git clone https://github.com/Amlouwu7/tidal-player-android.git && cd tidal-player-android && chmod +x install.sh && ./install.sh
 ~~~
 
-Ejecuta `tidal` en Termux para iniciar el reproductor oficial en modo Bit-Perfect.
+Run `tidal` in Termux to launch the official player in Bit-Perfect mode (`audioserver` is paused automatically and restored on exit).
+
+---
+
+## Español — Instalación Rápida
+
+Requiere **Android con Root** (KernelSU/Magisk), **Termux** y un **DAC USB** en ALSA (`hw:1,0`).
+
+~~~sh
+git clone https://github.com/Amlouwu7/tidal-player-android.git && cd tidal-player-android && chmod +x install.sh && ./install.sh
+~~~
+
+Ejecuta `tidal` en Termux para iniciar el reproductor oficial en modo Bit-Perfect (`audioserver` se pausa al entrar y se restaura al salir).
+
+## Screenshots / Capturas
