@@ -4,28 +4,23 @@ R="/data/local/alpine-tidal"
 su -c "id" >/dev/null 2>&1 || { echo "[ERROR] Se requiere Root."; exit 1; }
 
 echo "[1/4] Dependencias en Termux..."
-for c in curl tar; do
-  command -v "$c" >/dev/null 2>&1 || pkg install -y "$c"
+for c in curl tar termux-api jq; do
+  dpkg -s "$c" >/dev/null 2>&1 || pkg install -y "$c"
 done
+mkdir -p "$HOME/.termux"
+grep -q '^allow-external-apps' "$HOME/.termux/termux.properties" 2>/dev/null || echo 'allow-external-apps = true' >> "$HOME/.termux/termux.properties"
+termux-reload-settings 2>/dev/null || true
 
 echo "[2/4] Contenedor Alpine Linux..."
-case "$(uname -m)" in
-  aarch64) A_ARCH="aarch64" ;;
-  armv7*|armv8l) A_ARCH="armv7" ;;
-  *) exit 1 ;;
-esac
-TMP="${TMPDIR:-$PREFIX/tmp}/alpine-rootfs.tar.gz"
+case "$(uname -m)" in aarch64) A_ARCH="aarch64";; armv7*|armv8l) A_ARCH="armv7";; *) exit 1;; esac
+TMP="${TMPDIR:-$PREFIX/tmp}/alpine.tar.gz"
 su -mm -c "[ -L '$R/bin/sh' ]" || curl -fsSL "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/${A_ARCH}/alpine-minirootfs-3.21.3-${A_ARCH}.tar.gz" -o "$TMP"
 su -mm << ROOT
-if [ ! -L "$R/bin/sh" ]; then
-  rm -rf "$R" && mkdir -p "$R"
-  LD_LIBRARY_PATH="$PREFIX/lib" "$PREFIX/bin/tar" -xzf "$TMP" -C "$R" && rm -f "$TMP"
-  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$R/etc/resolv.conf"
-fi
+[ -L "$R/bin/sh" ] || { rm -rf "$R" && mkdir -p "$R" && LD_LIBRARY_PATH="$PREFIX/lib" "$PREFIX/bin/tar" -xzf "$TMP" -C "$R" && rm -f "$TMP" && printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$R/etc/resolv.conf"; }
 mkdir -p "$R/root/.config/tidal-player"
 ROOT
 
-echo "[3/4] Instalando tidal-player y alsa-utils..."
+echo "[3/4] Instalando tidal-player, alsa-utils y dac-vol..."
 su -mm << ROOT
 trap 'for m in dev/pts dev proc sys; do umount "$R/\$m" 2>/dev/null || true; done' EXIT INT TERM
 mkdir -p "$R/dev" "$R/proc" "$R/sys"
@@ -50,10 +45,25 @@ fi
 CH
 ROOT
 
-echo "[4/4] Configurando 'tidal' y 'alsamixer'..."
-cat << 'LCH' > "$PREFIX/bin/tidal"
+echo "[4/4] Configurando lanzadores y notificaciones..."
+su -mm << 'ROOT2'
+cat << 'DACVOL' > /data/local/alpine-tidal/usr/local/bin/dac-vol
+#!/bin/sh
+DAC=""
+for u in /proc/asound/card*/usbid; do [ -e "$u" ] && c="${u%/usbid}" && c="${c##*card}" && [ -e "/dev/snd/controlC$c" ] && DAC="$c" && break; done
+[ -z "$DAC" ] && [ -e /dev/snd/controlC1 ] && DAC=1; [ -z "$DAC" ] && DAC=0
+CTL=$(amixer -c "$DAC" scontrols 2>/dev/null | sed -n "s/.*'\([^']*\)'.*/\1/p" | grep -E "PCM|Master|Headphone|Speaker" | head -n1)
+[ -z "$CTL" ] && CTL=$(amixer -c "$DAC" scontrols 2>/dev/null | sed -n "s/.*'\([^']*\)'.*/\1/p" | head -n1)
+[ -n "$1" ] && amixer -c "$DAC" sset "$CTL" "$1" >/dev/null 2>&1
+amixer -c "$DAC" sget "$CTL" 2>/dev/null | grep -oE "\[[0-9]+%\]|\[(on|off)\]" | tr "\n" " "
+
+DACVOL
+chmod +x /data/local/alpine-tidal/usr/local/bin/dac-vol
+ROOT2
+cat << 'WRAP_1' > "$PREFIX/bin/tidal"
 #!/data/data/com.termux/files/usr/bin/sh
 command -v am >/dev/null 2>&1 && am startservice --user 0 -n com.termux/com.termux.app.RunCommandService -a com.termux.RUN_COMMAND --es com.termux.RUN_COMMAND_PATH "/data/data/com.termux/files/usr/bin/alsamixer" --ez com.termux.RUN_COMMAND_BACKGROUND false >/dev/null 2>&1 || true
+nohup "$PREFIX/bin/tidal-notify-watcher" >/dev/null 2>&1 &
 su -mm -c '
 R=/data/local/alpine-tidal; DAC=""
 for u in /proc/asound/card*/usbid; do [ -e "$u" ] && c="${u%/usbid}" && c="${c##*card}" && [ -e "/dev/snd/controlC$c" ] && DAC="$c" && break; done
@@ -62,7 +72,6 @@ cleanup() { for m in dev/snd dev/pts dev proc sys; do umount "$R/$m" 2>/dev/null
 trap cleanup EXIT INT TERM
 mkdir -p "$R/dev" "$R/proc" "$R/sys"
 mountpoint -q "$R/dev" || mount -t tmpfs -o mode=755 tmpfs "$R/dev"
-trap 'for m in dev/snd dev/pts dev proc sys; do umount "$R/$m" 2>/dev/null || true; done' EXIT INT TERM
 mkdir -p "$R/dev/pts" "$R/dev/snd" "$R/dev/shm"
 mountpoint -q "$R/dev/pts" || mount -o bind /dev/pts "$R/dev/pts"
 mountpoint -q "$R/dev/snd" || mount -o bind /dev/snd "$R/dev/snd"
@@ -82,17 +91,20 @@ mkdir -p "$R/root/.config/tidal-player"
 [ -f "$R/root/.config/tidal-player/.passphrase" ] || { rm -rf "$R/root/.cache/tidal-player" "$R/root/.local/share/tidal-player" "$R/root/.local/state/tidal-player" "$R/root/.config/tidal-player"/credentials* "$R/root/.config/tidal-player"/session*; head -c 32 /dev/urandom | base64 > "$R/root/.config/tidal-player/.passphrase" && chmod 600 "$R/root/.config/tidal-player/.passphrase"; }
 chroot "$R" /usr/bin/env TERM=xterm HOME=/root TIDAL_PLAYER_PASSPHRASE_FILE=/root/.config/tidal-player/.passphrase PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/local/bin/tidal-player
 '
-LCH
+
+termux-notification-remove tidal-ctrl tidal-vol 2>/dev/null || true
+
+WRAP_1
 chmod +x "$PREFIX/bin/tidal"
-cat << 'MIX' > "$PREFIX/bin/alsamixer"
+cat << 'WRAP_2' > "$PREFIX/bin/alsamixer"
 #!/data/data/com.termux/files/usr/bin/sh
 su -mm -c '
 R=/data/local/alpine-tidal; DAC=""
 for u in /proc/asound/card*/usbid; do [ -e "$u" ] && c="${u%/usbid}" && c="${c##*card}" && [ -e "/dev/snd/controlC$c" ] && DAC="$c" && break; done
 [ -z "$DAC" ] && [ -e /dev/snd/controlC1 ] && DAC=1
+trap '\''for m in dev/snd dev/pts dev proc sys; do umount "$R/$m" 2>/dev/null || true; done'\'' EXIT INT TERM
 mkdir -p "$R/dev" "$R/proc" "$R/sys"
 mountpoint -q "$R/dev" || mount -t tmpfs -o mode=755 tmpfs "$R/dev"
-trap 'for m in dev/snd dev/pts dev proc sys; do umount "$R/$m" 2>/dev/null || true; done' EXIT INT TERM
 mkdir -p "$R/dev/pts" "$R/dev/snd"
 mountpoint -q "$R/dev/pts" || mount -o bind /dev/pts "$R/dev/pts"
 mountpoint -q "$R/dev/snd" || mount -o bind /dev/snd "$R/dev/snd"
@@ -102,7 +114,73 @@ mountpoint -q "$R/proc" || mount -o bind /proc "$R/proc"
 mountpoint -q "$R/sys" || mount -o bind /sys "$R/sys"
 chroot "$R" /usr/bin/env TERM=xterm TERMINFO=/usr/share/terminfo HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/alsamixer -c "${DAC:-0}"
 '
-MIX
+
+WRAP_2
 chmod +x "$PREFIX/bin/alsamixer"
+cat << 'WRAP_3' > "$PREFIX/bin/tidal-ctl"
+#!/data/data/com.termux/files/usr/bin/sh
+R=/data/local/alpine-tidal
+case "$1" in
+  next)   su -mm -c "chroot '$R' /usr/bin/env HOME=/root PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/tidal-player playback next" >/dev/null 2>&1 ;;
+  prev)   su -mm -c "chroot '$R' /usr/bin/env HOME=/root PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/tidal-player playback previous" >/dev/null 2>&1 ;;
+  toggle) su -mm -c "chroot '$R' /usr/bin/env HOME=/root PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/tidal-player playback play-pause" >/dev/null 2>&1 ;;
+  vol|notify-vol)
+    ST=$(su -mm -c "chroot '$R' /usr/local/bin/dac-vol '$2'" 2>/dev/null)
+    [ -z "$ST" ] && ST="DAC conectado"
+    termux-notification --id tidal-vol --ongoing --alert-once --priority low \
+      -t "Volumen FreeDSP: $ST" -c "Control hardware ALSA (card 1)" \
+      --button1 "🔉 -5%" --button1-action "$PREFIX/bin/tidal-ctl vol 5%-" \
+      --button2 "🔊 +5%" --button2-action "$PREFIX/bin/tidal-ctl vol 5%+" \
+      --button3 "🔇 Mute" --button3-action "$PREFIX/bin/tidal-ctl vol toggle" ;;
+esac
+
+WRAP_3
+chmod +x "$PREFIX/bin/tidal-ctl"
+cat << 'WRAP_4' > "$PREFIX/bin/tidal-notify-watcher"
+#!/data/data/com.termux/files/usr/bin/sh
+R="/data/local/alpine-tidal"
+PB="$R/root/.local/state/tidal-player/playback.json"
+COV="/sdcard/.tidal_cover.jpg"
+LAST=""; LAST_COV=""; QUAL="FLAC Bit-Perfect"
+trap 'termux-notification-remove tidal-ctrl tidal-vol 2>/dev/null || true; exit 0' EXIT INT TERM
+for _ in 1 2 3 4 5; do su -mm -c "[ -e '$R/dev/snd/controlC1' ] || [ -e '$R/dev/snd/controlC0' ]" && break; sleep 0.5; done
+"$PREFIX/bin/tidal-ctl" notify-vol
+while su -mm -c "pgrep -f '/usr/local/bin/tidal-player'" >/dev/null 2>&1; do
+  RAW=$(su -mm -c "cat '$PB' 2>/dev/null" || true)
+  if [ -n "$RAW" ]; then
+    META=$(printf '%s' "$RAW" | jq -r '.current as $c | (.entries[]? | select(.id == $c) | .track) as $t | select($t != null) | [($t.title + (if $t.version then " (" + $t.version + ")" else "" end)), ([$t.artists[]?.name] | join(", ")), ($t.album.cover // "")] | @tsv' 2>/dev/null || true)
+    if [ -n "$META" ]; then
+      TT=$(printf '%s' "$META" | cut -f1); AR=$(printf '%s' "$META" | cut -f2); CV=$(printf '%s' "$META" | cut -f3)
+      if [ -n "$CV" ] && [ "$CV" != "$LAST_COV" ]; then
+        CP=$(printf '%s' "$CV" | tr '-' '/')
+        curl -fsSL "https://resources.tidal.com/images/${CP}/320x320.jpg" -o "${COV}.tmp" 2>/dev/null && mv -f "${COV}.tmp" "$COV" && LAST_COV="$CV" || true
+      fi
+      HW=$(su -mm -c "cat /proc/asound/card*/pcm0p/sub0/hw_params 2>/dev/null" | grep -A4 '^access:' | head -n 5 || true)
+      if printf '%s' "$HW" | grep -q '^rate:'; then
+        ST="▶"; BT="⏸ Pausar"
+        FMT=$(printf '%s' "$HW" | awk '/^format:/{print $2}')
+        RT=$(printf '%s' "$HW" | awk '/^rate:/{printf "%.1f", $2/1000}' | sed 's/\.0$//')
+        case "$FMT" in S16*) BD="16-bit";; S24*) BD="24-bit";; S32*|FLOAT*) BD="32-bit";; *) BD="$FMT";; esac
+        [ -n "$BD" ] && [ -n "$RT" ] && QUAL="$BD / $RT kHz"
+      else
+        ST="⏸"; BT="▶ Reanudar"
+      fi
+      KEY="$ST|$TT|$AR|$QUAL|$LAST_COV"
+      if [ "$KEY" != "$LAST" ]; then
+        LAST="$KEY"
+        IMG=""; [ -s "$COV" ] && IMG="--image-path $COV"
+        termux-notification --id tidal-ctrl --ongoing --alert-once --priority high $IMG \
+          -t "$ST $TT" -c "$AR • $QUAL" \
+          --button1 "⏮ Anterior" --button1-action "$PREFIX/bin/tidal-ctl prev" \
+          --button2 "$BT" --button2-action "$PREFIX/bin/tidal-ctl toggle" \
+          --button3 "⏭ Siguiente" --button3-action "$PREFIX/bin/tidal-ctl next"
+      fi
+    fi
+  fi
+  sleep 1.5
+done
+
+WRAP_4
+chmod +x "$PREFIX/bin/tidal-notify-watcher"
 echo "Instalacion completada."
 [ -e /dev/tty ] && exec "$PREFIX/bin/tidal" </dev/tty
