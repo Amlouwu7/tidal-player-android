@@ -86,7 +86,9 @@ else
     printf 'pcm.!default {\n    type plug\n    slave.pcm "hw:0,1"\n}\nctl.!default {\n    type hw\n    card 0\n}\n' > "$R/etc/asound.conf"
 fi
 
-chroot "$R" /usr/bin/env HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/local/bin/tidal-player
+mkdir -p "$R/root/.config/tidal-player"
+[ -f "$R/root/.config/tidal-player/.passphrase" ] || { head -c 32 /dev/urandom | base64 > "$R/root/.config/tidal-player/.passphrase" && chmod 600 "$R/root/.config/tidal-player/.passphrase"; }
+chroot "$R" /usr/bin/env HOME=/root TIDAL_PLAYER_PASSPHRASE_FILE=/root/.config/tidal-player/.passphrase PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/local/bin/tidal-player
 ROOT
 LCH
 chmod +x "$PREFIX/bin/tidal"
